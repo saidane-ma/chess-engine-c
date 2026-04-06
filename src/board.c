@@ -151,7 +151,7 @@ int to_en_passant(char *en_passant) { // Helper function for parsing FEN
   return row * 8 + col;
 }
 
-int parse_fen(Position *pos, char *fen) {
+int parse_fen(char* fen,Position *pos) {
 
   pos->castling_rights = 0; // Resetting the board
 

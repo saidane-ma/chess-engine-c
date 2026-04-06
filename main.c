@@ -1,7 +1,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include "include/eval.h"
+#include "include/search.h"
 #include "include/movegen.h"
+
 
 void clear_board(Position *pos) {
     for (int i = 0; i < 64; i++) {
@@ -47,34 +50,49 @@ void init_start_position(Position *pos) {
     pos->fullmove_number = 1;
 }
 
+void print_move(Move best_move) {
+    // Les colonnes vont de 'a' à 'h'
+    char files[] = "abcdefgh";
+    // Les rangées vont de '1' à '8'
+    char ranks[] = "12345678";
+
+    // Calcul des coordonnées de la case de départ
+    int from_file = best_move.from % 8;
+    int from_rank = best_move.from / 8;
+
+    // Calcul des coordonnées de la case d'arrivée
+    int to_file = best_move.to % 8;
+    int to_rank = best_move.to / 8;
+
+    // Affichage des 4 caractères (ex: e2e4)
+    printf("%c%c%c%c", files[from_file], ranks[from_rank], files[to_file], ranks[to_rank]);
+
+    // Affichage de la pièce de promotion si nécessaire (ex: e7e8q)
+    // Adapte les noms des constantes PROMOTION, KNIGHT, etc., selon ton code
+    if (best_move.type == PROMOTION) {
+        char prom = 'q'; // Dame par défaut
+        if (best_move.promotion == KNIGHT) prom = 'n';
+        else if (best_move.promotion == BISHOP) prom = 'b';
+        else if (best_move.promotion == ROOK) prom = 'r';
+        else if (best_move.promotion == QUEEN) prom = 'q';
+        
+        printf("%c", prom);
+    }
+}
+
 int main() {
     Position pos;
-    init_position(&pos);
+    parse_fen("2k2r2/8/8/8/8/8/8/R3K3 w - - 0 1", &pos);
 
-    int max_depth = 5;
-
-    printf("=== TEST GLOBAL PERFT ===\n");
-    for (int depth = 1; depth <= max_depth; depth++) {
-        clock_t start_time = clock();
-        
-        long long nodes = perft(&pos, depth);
-        
-        clock_t end_time = clock();
-        double time_spent = (double)(end_time - start_time) / CLOCKS_PER_SEC;
-
-        printf("Profondeur %d : %lld noeuds trouves en %.3f secondes", depth, nodes, time_spent);
-        
-        if (time_spent > 0.0) {
-            long long nps = (long long)(nodes / time_spent);
-            printf(" (%lld NPS)\n", nps);
-        } else {
-            printf("\n");
-        }
-    }
+    printf("--- Test Alpha-Beta : Sacrifice et Tactique ---\n");
     
-     //printf("\n=== TEST DIVIDE (Profondeur %d) ===\n", max_depth);
-     //perft_divide(&pos, max_depth);
+    int depth = 4;
+    
+    Move best_move = get_best_move(&pos, depth);
 
-    printf("\nTest termine.\n");
+    printf("\nLe moteur a choisi le coup : ");
+    print_move(best_move);
+    printf("\n");
+
     return 0;
 }

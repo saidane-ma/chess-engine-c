@@ -50,6 +50,6 @@ void init_position(Position *pos);
 Piece get_piece(Position *pos, int square);
 void set_piece(Position *pos, int square, Piece piece);
 void print_board(Position *pos);
-int parse_fen(Position *pos, char *fen);
+int parse_fen(char *fen,Position *pos);
 
 #endif

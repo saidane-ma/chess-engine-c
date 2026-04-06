@@ -540,6 +540,7 @@ void generate_king_moves(Position *pos, MoveList *list, int index) {
 }
 
 void generate_moves(Position *pos, MoveList *list) {
+  list->count = 0;
   if (pos == NULL || list == NULL)
     return;
 
@@ -571,6 +572,7 @@ void generate_moves(Position *pos, MoveList *list) {
   }
 }
 
+
 int is_in_check(Position *pos, Color side) {
     if (pos == NULL) return 0;
 
@@ -589,6 +591,219 @@ int is_in_check(Position *pos, Color side) {
     return is_square_attacked(pos, king_index, 1 - side);
 }
 
+static void generate_pawn_captures(Position *pos, MoveList *list, int index) {
+    Move move;
+    move.from      = index;
+    move.piece     = (Piece){PAWN, pos->side_to_move};
+    move.promotion = EMPTY;
+
+    int is_white       = (pos->side_to_move == WHITE);
+    int coeff          = is_white ? 1 : -1;
+    int rank           = index / 8;
+    int file           = index % 8;
+    int last_rank      = is_white ? 7 : 0;
+    int second_last    = is_white ? 6 : 1;
+    int right_offset   = is_white ? 9 : -7;
+    int left_offset    = is_white ? 7 : -9;
+
+    if (file != 7 && rank != last_rank) {
+        Piece rp = pos->board[index + right_offset];
+        if (rp.type != EMPTY && rp.color != pos->side_to_move) {
+            move.to       = index + right_offset;
+            move.captured = rp;
+            if (rank != second_last) {
+                move.type = NORMAL;
+                add_move(move, list);
+            } else {
+                move.type = PROMOTION;
+                for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
+                    move.promotion = pt;
+                    add_move(move, list);
+                }
+                move.promotion = EMPTY;
+            }
+        }
+    }
+
+    if (file != 0 && rank != last_rank) {
+        Piece lp = pos->board[index + left_offset];
+        if (lp.type != EMPTY && lp.color != pos->side_to_move) {
+            move.to       = index + left_offset;
+            move.captured = lp;
+            if (rank != second_last) {
+                move.type = NORMAL;
+                add_move(move, list);
+            } else {
+                move.type = PROMOTION;
+                for (PieceType pt = KNIGHT; pt <= QUEEN; pt++) {
+                    move.promotion = pt;
+                    add_move(move, list);
+                }
+                move.promotion = EMPTY;
+            }
+        }
+    }
+
+    int eps = pos->en_passant_square;
+    if (eps != -1) {
+        if ((file != 7 && eps == index + right_offset) ||
+            (file != 0 && eps == index + left_offset)) {
+            move.to       = eps;
+            move.type     = EN_PASSANT;
+            move.captured = EMPTY_PIECE;
+            add_move(move, list);
+        }
+    }
+
+    if (rank == second_last && pos->board[index + coeff * 8].type == EMPTY) {
+        move.to       = index + coeff * 8;
+        move.captured = EMPTY_PIECE;
+        move.type     = PROMOTION;
+        move.promotion = QUEEN;
+        add_move(move, list);
+        move.promotion = EMPTY;
+    }
+}
+
+static void generate_knight_captures(Position *pos, MoveList *list, int index) {
+    Move move;
+    move.from      = index;
+    move.piece     = (Piece){KNIGHT, pos->side_to_move};
+    move.promotion = EMPTY;
+    move.type      = NORMAL;
+
+    int offsets[8] = {17, 10, -6, -15, -17, -10, 6, 15};
+    for (int i = 0; i < 8; i++) {
+        int offset = offsets[i];
+        if (!knight_in_bound(index, offset)) continue;
+        Piece target = pos->board[index + offset];
+        if (target.type != EMPTY && target.color != pos->side_to_move) {
+            move.to       = index + offset;
+            move.captured = target;
+            add_move(move, list);
+        }
+    }
+}
+
+static void generate_sliding_captures(Position *pos, MoveList *list, int index,
+                                      Piece piece, int dir, int bound) {
+    Move move;
+    move.from      = index;
+    move.piece     = piece;
+    move.promotion = EMPTY;
+    move.type      = NORMAL;
+
+    int j = 1;
+    while (j <= bound &&
+           pos->board[index + j * dir].type == EMPTY) {
+        j++;
+    }
+    if (j <= bound &&
+        pos->board[index + j * dir].color == 1 - pos->side_to_move) {
+        move.to       = index + j * dir;
+        move.captured = pos->board[index + j * dir];
+        add_move(move, list);
+    }
+}
+
+static void generate_bishop_captures(Position *pos, MoveList *list, int index) {
+    Piece piece   = (Piece){BISHOP, pos->side_to_move};
+    int rank      = index / 8;
+    int file      = index % 8;
+    int ur        = ((7 - rank) <= (7 - file)) ? 7 - rank : 7 - file;
+    int ul        = ((7 - rank) <= file)       ? 7 - rank : file;
+    int lr        = (rank <= (7 - file))       ? rank     : 7 - file;
+    int ll        = (rank <= file)             ? rank     : file;
+
+    generate_sliding_captures(pos, list, index, piece,  9, ur);
+    generate_sliding_captures(pos, list, index, piece,  7, ul);
+    generate_sliding_captures(pos, list, index, piece, -7, lr);
+    generate_sliding_captures(pos, list, index, piece, -9, ll);
+}
+
+static void generate_rook_captures(Position *pos, MoveList *list, int index) {
+    Piece piece = (Piece){ROOK, pos->side_to_move};
+    int rank    = index / 8;
+    int file    = index % 8;
+
+    generate_sliding_captures(pos, list, index, piece,  1, 7 - file);
+    generate_sliding_captures(pos, list, index, piece, -1, file);
+    generate_sliding_captures(pos, list, index, piece,  8, 7 - rank);
+    generate_sliding_captures(pos, list, index, piece, -8, rank);
+}
+
+static void generate_queen_captures(Position *pos, MoveList *list, int index) {
+    Piece piece = (Piece){QUEEN, pos->side_to_move};
+    int rank    = index / 8;
+    int file    = index % 8;
+    int ur      = ((7 - rank) <= (7 - file)) ? 7 - rank : 7 - file;
+    int ul      = ((7 - rank) <= file)       ? 7 - rank : file;
+    int lr      = (rank <= (7 - file))       ? rank     : 7 - file;
+    int ll      = (rank <= file)             ? rank     : file;
+
+    generate_sliding_captures(pos, list, index, piece,  9, ur);
+    generate_sliding_captures(pos, list, index, piece,  7, ul);
+    generate_sliding_captures(pos, list, index, piece, -7, lr);
+    generate_sliding_captures(pos, list, index, piece, -9, ll);
+    generate_sliding_captures(pos, list, index, piece,  1, 7 - file);
+    generate_sliding_captures(pos, list, index, piece, -1, file);
+    generate_sliding_captures(pos, list, index, piece,  8, 7 - rank);
+    generate_sliding_captures(pos, list, index, piece, -8, rank);
+}
+
+static void generate_king_captures(Position *pos, MoveList *list, int index) {
+    Move move;
+    move.from      = index;
+    move.piece     = (Piece){KING, pos->side_to_move};
+    move.promotion = EMPTY;
+    move.type      = NORMAL;
+
+    int offsets[8] = {1, -7, -8, -9, -1, 7, 8, 9};
+    for (int i = 0; i < 8; i++) {
+        int offset = offsets[i];
+        if (!king_in_bound(index, offset)) continue;
+        Piece target = pos->board[index + offset];
+        if (target.type != EMPTY && target.color != pos->side_to_move) {
+            move.to       = index + offset;
+            move.captured = target;
+            add_move(move, list);
+        }
+    }
+}
+
+void generate_captures(Position *pos, MoveList *list) {
+    list->count = 0;
+    if (pos == NULL || list == NULL)
+        return;
+
+    for (int index = 0; index < 64; index++) {
+        Piece current = pos->board[index];
+        if (current.color != pos->side_to_move) continue;
+
+        switch (current.type) {
+        case PAWN:
+            generate_pawn_captures(pos, list, index);
+            break;
+        case KNIGHT:
+            generate_knight_captures(pos, list, index);
+            break;
+        case BISHOP:
+            generate_bishop_captures(pos, list, index);
+            break;
+        case ROOK:
+            generate_rook_captures(pos, list, index);
+            break;
+        case QUEEN:
+            generate_queen_captures(pos, list, index);
+            break;
+        case KING:
+            generate_king_captures(pos, list, index);
+            break;
+        default:
+            break;
+        }
+    }
+}
 int perft(Position *pos, int depth) {
   if (pos == NULL)
     return 0;
