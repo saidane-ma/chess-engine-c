@@ -81,43 +81,91 @@ void print_move(Move best_move) {
     }
 }
 
-int main() {
-    
-    char input[2048];
-    Position pos;
+Move parse_move_string(Position *pos, char *move_str) {
+    MoveList move_list;
+    move_list.count = 0;
+    generate_moves(pos, &move_list);
 
-    printf("========================================\n");
-    printf("   My Chess Engine - Test Interface\n");
-    printf("========================================\n");
+    int from_file = move_str[0] - 'a';
+    int from_rank = move_str[1] - '1';
+    int to_file   = move_str[2] - 'a';
+    int to_rank   = move_str[3] - '1';
+
+    int from_sq = from_rank * 8 + from_file;
+    int to_sq   = to_rank * 8 + to_file;
+
+    for (int i = 0; i < move_list.count; i++) {
+        Move move = move_list.moves[i];
+        if (move.from == from_sq && move.to == to_sq) {
+            
+            if (move_str[4] != '\0') {
+                char promoted_char = move_str[4];
+            }
+
+            return move; 
+        }
+    }
+    Move invalid_move;
+    invalid_move.from = 0;
+    invalid_move.to = 0;
+    return invalid_move;
+}
+
+int main() {
+    char line[2048];
+    Position pos;
+    
+    setbuf(stdout, NULL);
 
     parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
 
-    while (1) {
-        printf("\nengine> ");
+    while (fgets(line, sizeof(line), stdin)) {
         
-        if (fgets(input, sizeof(input), stdin) == NULL) break; 
-        input[strcspn(input, "\n")] = 0;
+        line[strcspn(line, "\n")] = 0;
 
-        if (strncmp(input, "quit", 4) == 0) {
-            break;
+        if (strncmp(line, "uci", 3) == 0) {
+            printf("id name MyEngine 1.0\n");
+            printf("id author YourName\n");
+            printf("uciok\n");
             
-        } else if (strncmp(input, "fen ", 4) == 0) {
-            parse_fen(input + 4, &pos);
-            printf("FEN loaded.\n");
+        } else if (strncmp(line, "isready", 7) == 0) {
+            printf("readyok\n");
             
-        } else if (strncmp(input, "go ", 3) == 0) {
-            int depth = 7; // Default
-            sscanf(input + 3, "%d", &depth);
-            printf("Searching at depth %d...\n", depth);
+        } else if (strncmp(line, "ucinewgame", 10) == 0) {
+            
+        } else if (strncmp(line, "position", 8) == 0) {
+            if (strstr(line, "startpos")) {
+                parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
+            } else if (strstr(line, "fen")) {
+                char *fen_ptr = strstr(line, "fen ") + 4;
+                parse_fen(fen_ptr, &pos);
+            }
+
+            char *moves_ptr = strstr(line, "moves ");
+            if (moves_ptr != NULL) {
+                moves_ptr += 6; 
+                char *token = strtok(moves_ptr, " ");
+                while (token != NULL) {
+                    
+                    Move m = parse_move_string(&pos, token);
+                    
+                    make_move(&pos, &m);
+                    
+                    token = strtok(NULL, " ");
+                }
+            }
+            
+        } else if (strncmp(line, "go", 2) == 0) {
+            int depth = 5; 
             
             Move best_move = get_best_move(&pos, depth);
             
-            printf("Best move found: ");
+            printf("bestmove ");
             print_move(best_move); 
             printf("\n");
             
-        } else if (strlen(input) > 0) {
-            printf("Unknown command. Try 'fen', 'go', or 'quit'.\n");
+        } else if (strncmp(line, "quit", 4) == 0) {
+            break;
         }
     }
 
