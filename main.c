@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include "include/eval.h"
 #include "include/search.h"
@@ -81,18 +82,44 @@ void print_move(Move best_move) {
 }
 
 int main() {
+    
+    char input[2048];
     Position pos;
-    parse_fen("2k2r2/8/8/8/8/8/8/R3K3 w - - 0 1", &pos);
 
-    printf("--- Test Alpha-Beta : Sacrifice et Tactique ---\n");
-    
-    int depth = 4;
-    
-    Move best_move = get_best_move(&pos, depth);
+    printf("========================================\n");
+    printf("   My Chess Engine - Test Interface\n");
+    printf("========================================\n");
 
-    printf("\nLe moteur a choisi le coup : ");
-    print_move(best_move);
-    printf("\n");
+    parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
+
+    while (1) {
+        printf("\nengine> ");
+        
+        if (fgets(input, sizeof(input), stdin) == NULL) break; 
+        input[strcspn(input, "\n")] = 0;
+
+        if (strncmp(input, "quit", 4) == 0) {
+            break;
+            
+        } else if (strncmp(input, "fen ", 4) == 0) {
+            parse_fen(input + 4, &pos);
+            printf("FEN loaded.\n");
+            
+        } else if (strncmp(input, "go ", 3) == 0) {
+            int depth = 7; // Default
+            sscanf(input + 3, "%d", &depth);
+            printf("Searching at depth %d...\n", depth);
+            
+            Move best_move = get_best_move(&pos, depth);
+            
+            printf("Best move found: ");
+            print_move(best_move); 
+            printf("\n");
+            
+        } else if (strlen(input) > 0) {
+            printf("Unknown command. Try 'fen', 'go', or 'quit'.\n");
+        }
+    }
 
     return 0;
 }

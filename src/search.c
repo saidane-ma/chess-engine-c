@@ -4,10 +4,69 @@
 #include <stdlib.h>
 #include <stdio.h>
 #define INFINITY 100000
+#define MATE_SCORE 30000
 
-int quiescence(Position *pos, int alpha, int beta) {
+int get_piece_value_for_sorting(PieceType pt) {
+    switch(pt) {
+        case PAWN:   return 100;
+        case KNIGHT: return 300;
+        case BISHOP: return 300;
+        case ROOK:   return 500;
+        case QUEEN:  return 900;
+        case KING:   return 20000; // On ne capture jamais le roi, mais par sécurité
+        default:     return 0;     // EMPTY
+    }
+}
+
+int score_move(Move *move) {
+    int score = 0;
+
+    if (move->captured.type != EMPTY) {
+        int victim_val = get_piece_value_for_sorting(move->captured.type);
+        int attacker_val = get_piece_value_for_sorting(move->piece.type);
+        
+        score = (victim_val * 10) - attacker_val; 
+    }
+    
+    if (move->type == PROMOTION) {
+        score += get_piece_value_for_sorting(move->promotion);
+    }
+
+    return score;
+}
+
+void sort_moves(MoveList *list) {
+    int scores[256]; 
+    
+    for (int i = 0; i < list->count; i++) {
+        scores[i] = score_move(&list->moves[i]);
+    }
+
+    for (int i = 0; i < list->count - 1; i++) {
+        int best_idx = i;
+        for (int j = i + 1; j < list->count; j++) {
+            if (scores[j] > scores[best_idx]) {
+                best_idx = j;
+            }
+        }
+        
+        // On échange les coups
+        Move temp_m = list->moves[i];
+        list->moves[i] = list->moves[best_idx];
+        list->moves[best_idx] = temp_m;
+
+        int temp_s = scores[i];
+        scores[i] = scores[best_idx];
+        scores[best_idx] = temp_s;
+    }
+}
+
+int quiescence(Position *pos, int alpha, int beta,int ply) {
+    if (ply > 20) {
+        return evaluate(pos);
+    }
     int stand_pat = evaluate(pos);
-    int score = (pos->side_to_move == WHITE) ? stand_pat : -stand_pat;
+    int score = stand_pat;
 
     if (score >= beta) return beta;
     if (score > alpha) alpha = score;
@@ -15,10 +74,14 @@ int quiescence(Position *pos, int alpha, int beta) {
     MoveList move_list;
     move_list.count = 0;
     generate_captures(pos, &move_list); 
+    sort_moves(&move_list);
 
     for (int i = 0; i < move_list.count; i++) {
+        if (move_list.moves[i].captured.type == EMPTY && move_list.moves[i].type != PROMOTION) {
+            continue; 
+        }
         make_move(pos, &move_list.moves[i]);
-        int score = -quiescence(pos, -beta, -alpha);
+        int score = -quiescence(pos, -beta, -alpha,ply+1);
         unmake_move(pos, &move_list.moves[i]);
 
         if (score >= beta) return beta;
@@ -30,17 +93,24 @@ int quiescence(Position *pos, int alpha, int beta) {
 
 int alpha_beta(Position *pos, int depth, int alpha, int beta) {
     if (depth <= 0) {
-        return quiescence(pos, alpha, beta);
+        return quiescence(pos, alpha, beta,0);
     }
 
     MoveList move_list;
     move_list.count = 0;
     generate_moves(pos, &move_list);
-
+    sort_moves(&move_list);
+    int legal_moves=0;
     for (int i = 0; i < move_list.count; i++) {
         Move move = move_list.moves[i];
         
         make_move(pos, &move);
+        if (is_in_check(pos, 1 - pos->side_to_move)) {
+            unmake_move(pos, &move);
+            continue; 
+        }
+        legal_moves++;
+
         int score = -alpha_beta(pos, depth - 1, -beta, -alpha);
         unmake_move(pos, &move);
 
@@ -49,6 +119,14 @@ int alpha_beta(Position *pos, int depth, int alpha, int beta) {
         }
         if (score > alpha) {
             alpha = score;
+        }
+    }
+
+    if (legal_moves == 0) {
+        if (is_in_check(pos, pos->side_to_move)) {
+            return -MATE_SCORE - depth; 
+        } else {
+            return 0; 
         }
     }
 
