@@ -35,6 +35,8 @@ void generate_moves(Position *pos, MoveList *list);
 void make_move(Position *pos, Move *move);
 void unmake_move(Position *pos, Move *move);
 int is_in_check(Position *pos, Color side);
+int is_square_attacked(Position *pos, int square, Color attacker_side);
 int perft(Position *pos, int depth);
+void perft_divide(Position *pos, int depth);
 
 #endif
