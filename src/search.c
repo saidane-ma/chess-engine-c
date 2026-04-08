@@ -1,6 +1,7 @@
 #include "../include/search.h"
 #include "../include/movegen.h"
 #include "../include/eval.h"
+#include "../include/hash.h"
 #include <stdlib.h>
 #include <stdio.h>
 #include <time.h>
@@ -17,6 +18,52 @@ bool check_if_time_exceeded() {
     int elapsed_ms = (int)(elapsed_seconds * 1000.0);
     
     return elapsed_ms >= search_allocated_time_ms;
+}
+
+#define HASH_EXACT 0  // We know the exact score
+#define HASH_ALPHA 1  // We know the score is AT MOST this (Failed Low)
+#define HASH_BETA 2   // We know the score is AT LEAST this (Failed High)
+#define VAL_UNKNOWN 1000000 // A fake score to mean "not found"
+
+// The struct that holds the data for a single position
+typedef struct {
+    uint64_t key;     // The Zobrist hash to ensure we don't have a collision
+    int depth;        // How deep we searched this position
+    int flags;        // EXACT, ALPHA, or BETA
+    int score;        // The evaluation score
+} TTEntry;
+
+#define TT_SIZE 1000000
+TTEntry transposition_table[TT_SIZE];
+
+void clear_tt() {
+    for (int i = 0; i < TT_SIZE; i++) {
+        transposition_table[i].key = 0;
+        transposition_table[i].depth = -1;
+        transposition_table[i].flags = 0;
+        transposition_table[i].score = 0;
+    }
+}
+
+int probe_tt(uint64_t hash, int depth, int alpha, int beta) {
+    TTEntry entry = transposition_table[hash % TT_SIZE];
+
+    if (entry.key == hash) {
+        
+        if (entry.depth >= depth) {
+            
+            if (entry.flags == HASH_EXACT) {
+                return entry.score;
+            }
+            if (entry.flags == HASH_ALPHA && entry.score <= alpha) {
+                return alpha;
+            }
+            if (entry.flags == HASH_BETA && entry.score >= beta) {
+                return beta;
+            }
+        }
+    }
+    return VAL_UNKNOWN; 
 }
 
 int get_piece_value_for_sorting(PieceType pt) {
@@ -104,6 +151,31 @@ int quiescence(Position *pos, int alpha, int beta,int ply) {
     return alpha;
 }
 
+bool is_repetition(Position *pos) {
+    if (pos->halfmove_clock < 4) return false; 
+
+    uint64_t current_hash = generate_hash(pos);
+
+    int limit = pos->history_ply - pos->halfmove_clock;
+    if (limit < 0) limit = 0;
+
+    for (int i = pos->history_ply - 4; i >= limit; i -= 2) {
+        if (pos->history_hashes[i] == current_hash) {
+            return true; // We found a match instantly!
+        }
+    }
+
+    return false;
+}
+
+void store_tt(uint64_t hash, int depth, int flags, int score) {
+    TTEntry *entry = &transposition_table[hash % TT_SIZE];
+    entry->key = hash;
+    entry->depth = depth;
+    entry->flags = flags;
+    entry->score = score;
+}
+
 int alpha_beta(Position *pos, int depth, int alpha, int beta) {
     static int nodes = 0;
     nodes++;
@@ -119,15 +191,21 @@ int alpha_beta(Position *pos, int depth, int alpha, int beta) {
     if (is_repetition(pos) || pos->halfmove_clock >= 100) {
         return 0;
     }
+    uint64_t hash = generate_hash(pos);
+    int tt_score = probe_tt(hash, depth, alpha, beta);
+    if (tt_score != VAL_UNKNOWN) {
+        return tt_score;
+    }
     if (depth <= 0) {
         return quiescence(pos, alpha, beta,0);
     }
-
+    int original_alpha = alpha;
     MoveList move_list;
     move_list.count = 0;
     generate_moves(pos, &move_list);
     sort_moves(&move_list);
-    int legal_moves=0;
+    int legal_moves = 0;
+    
     for (int i = 0; i < move_list.count; i++) {
         Move move = move_list.moves[i];
         
@@ -142,6 +220,7 @@ int alpha_beta(Position *pos, int depth, int alpha, int beta) {
         unmake_move(pos, &move);
 
         if (score >= beta) {
+            store_tt(hash, depth, HASH_BETA, beta); 
             return beta; 
         }
         if (score > alpha) {
@@ -149,29 +228,43 @@ int alpha_beta(Position *pos, int depth, int alpha, int beta) {
         }
     }
 
+    int final_score;
+
     if (legal_moves == 0) {
         if (is_in_check(pos, pos->side_to_move)) {
-            return -MATE_SCORE - depth; 
+            final_score = -MATE_SCORE - depth; 
         } else {
-            return 0; 
+            final_score = 0; 
         }
+    } else {
+        final_score = alpha; // Normal score
     }
 
-    return alpha;
+    int flag;
+    if (final_score <= original_alpha) {
+        flag = HASH_ALPHA;
+    } else {
+        flag = HASH_EXACT;
+    }
+
+    store_tt(hash, depth, flag, final_score); 
+    
+    return final_score;
 }
 
 
-Move get_best_move(Position *pos, int depth) {
+Move get_best_move(Position *pos, int depth, int *out_score) {
     MoveList move_list;
     move_list.count = 0;
     generate_moves(pos, &move_list);
 
-    int best_score = -INFINITY;
+    int best_score = -INFINITY; 
     Move best_move; 
 
     int alpha = -INFINITY;
     int beta = INFINITY;
-    int legal_moves=0;
+    int legal_moves = 0;
+    
     for (int i = 0; i < move_list.count; i++) {
         Move move = move_list.moves[i];
         
@@ -180,6 +273,9 @@ Move get_best_move(Position *pos, int depth) {
             unmake_move(pos, &move);
             continue;
         }
+        
+        legal_moves++;
+
         int score = -alpha_beta(pos, depth - 1, -beta, -alpha);
         unmake_move(pos, &move);
 
@@ -187,7 +283,7 @@ Move get_best_move(Position *pos, int depth) {
             break;
         }
 
-        if (legal_moves==1 || score > best_score) {
+        if (legal_moves == 1 || score > best_score) {
             best_score = score;
             best_move = move;
         }
@@ -197,6 +293,9 @@ Move get_best_move(Position *pos, int depth) {
         }
     }
 
-    printf("Meilleur score trouve : %d centipions\n", best_score);
+    if (out_score != NULL) {
+        *out_score = best_score;
+    }
+    
     return best_move;
 }

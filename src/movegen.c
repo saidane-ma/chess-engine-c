@@ -2,12 +2,15 @@
 #include "../include/movegen.h"
 #include <stdlib.h>
 #include <stdio.h>
+#include <hash.h>
 
 void make_move(Position *pos, Move *move) {
   if (pos == NULL || move == NULL)
     return;
 
-  // Storing previous position properties
+  pos->history_hashes[pos->history_ply] = generate_hash(pos);
+  pos->history_ply++;
+    // Storing previous position properties
   move->prev_castling_rights = pos->castling_rights;
   move->prev_en_passant_square = pos->en_passant_square;
   move->prev_halfmove_clock = pos->halfmove_clock;
@@ -86,7 +89,7 @@ void make_move(Position *pos, Move *move) {
 void unmake_move(Position *pos, Move *move) {
   if (pos == NULL || move == NULL)
     return;
-
+  pos->history_ply--;
   // Restoring position properties
   pos->castling_rights = move->prev_castling_rights;
   pos->en_passant_square = move->prev_en_passant_square;

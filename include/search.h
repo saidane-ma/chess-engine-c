@@ -11,6 +11,7 @@ extern double search_allocated_time_ms;
 
 
 int alpha_beta(Position *pos, int depth, int alpha, int beta);
-Move get_best_move(Position *pos, int depth);
 bool check_if_time_exceeded();
+Move get_best_move(Position *pos, int depth, int *out_score);
+void clear_tt();
 #endif

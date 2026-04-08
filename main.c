@@ -3,9 +3,11 @@
 #include <string.h>
 #include <stdbool.h>
 #include <time.h>
+#include <stdint.h>
 #include "include/eval.h"
 #include "include/search.h"
 #include "include/movegen.h"
+#include "include/hash.h"
 
 
 void clear_board(Position *pos) {
@@ -126,7 +128,7 @@ Move parse_move_string(Position *pos, char *move_str) {
 
 
 Move search_position(Position *pos, int allocated_time_ms) {
-    Move best_move_overall={0};
+    Move best_move_overall = {0};
     
     time_is_up = false;
     
@@ -134,18 +136,35 @@ Move search_position(Position *pos, int allocated_time_ms) {
     search_allocated_time_ms = allocated_time_ms; 
     
     for (int current_depth = 1; current_depth <= 64; current_depth++) {
+
+        int current_score = 0; 
         
-        Move current_best = get_best_move(pos, current_depth);
-        
+        Move current_best = get_best_move(pos, current_depth, &current_score);
+
         if (time_is_up) {
             break; 
         }
-        
+
         best_move_overall = current_best;
-        printf("info depth %d\n", current_depth); 
+
+        if (current_score > 30000) {
+            int moves_to_mate = (100000 - current_score + 1) / 2;
+            if (moves_to_mate < 1) moves_to_mate = 1; 
+            
+            printf("info depth %d score mate %d\n", current_depth, moves_to_mate);
+        } 
+        else if (current_score < -30000) {
+            int moves_to_mate = (-100000 - current_score) / 2;
+            if (moves_to_mate > -1) moves_to_mate = -1;
+            
+            printf("info depth %d score mate %d\n", current_depth, moves_to_mate);
+        }
+        else {
+            printf("info depth %d score cp %d\n", current_depth, current_score);
+        }
         
         clock_t current_time = clock();
-        double elapsed_ms = (current_time - search_start_time) * 1000 / CLOCKS_PER_SEC;
+        double elapsed_ms = (current_time - search_start_time) * 1000.0 / CLOCKS_PER_SEC;
         
         if (elapsed_ms >= allocated_time_ms) {
             break;
@@ -159,6 +178,8 @@ int main() {
     Position pos;
     
     setbuf(stdout, NULL);
+
+    init_zobrist();
 
     parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
 
@@ -175,6 +196,7 @@ int main() {
             printf("readyok\n");
             
         } else if (strncmp(line, "ucinewgame", 10) == 0) {
+            clear_tt();
             
         } else if (strncmp(line, "position", 8) == 0) {
             if (strstr(line, "startpos")) {
@@ -189,11 +211,8 @@ int main() {
                 moves_ptr += 6; 
                 char *token = strtok(moves_ptr, " ");
                 while (token != NULL) {
-                    
                     Move m = parse_move_string(&pos, token);
-                    
                     make_move(&pos, &m);
-                    
                     token = strtok(NULL, " ");
                 }
             }

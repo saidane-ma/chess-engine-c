@@ -1,6 +1,7 @@
 
 #ifndef BOARD_H
 #define BOARD_H
+#include <stdint.h>
 
 typedef enum { WHITE, BLACK, NO_COLOR } Color;
 
@@ -44,6 +45,9 @@ typedef struct {
   int en_passant_square;
   int halfmove_clock;
   int fullmove_number;
+  uint64_t history_hashes[1024];
+  int history_ply;
+
 } Position;
 
 void init_position(Position *pos);
