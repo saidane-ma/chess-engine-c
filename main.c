@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <time.h>
 #include "include/eval.h"
 #include "include/search.h"
@@ -9,7 +10,7 @@
 
 void clear_board(Position *pos) {
     for (int i = 0; i < 64; i++) {
-        pos->board[i] = (Piece){EMPTY, WHITE}; // EMPTY doit valoir 0 ou un équivalent dans votre enum
+        pos->board[i] = (Piece){EMPTY, WHITE};
     }
 }
 
@@ -71,12 +72,12 @@ void print_move(Move best_move) {
     // Affichage de la pièce de promotion si nécessaire (ex: e7e8q)
     // Adapte les noms des constantes PROMOTION, KNIGHT, etc., selon ton code
     if (best_move.type == PROMOTION) {
-        char prom = 'q'; // Dame par défaut
+        char prom = 'q'; 
         if (best_move.promotion == KNIGHT) prom = 'n';
         else if (best_move.promotion == BISHOP) prom = 'b';
         else if (best_move.promotion == ROOK) prom = 'r';
         else if (best_move.promotion == QUEEN) prom = 'q';
-        
+
         printf("%c", prom);
     }
 }
@@ -98,11 +99,23 @@ Move parse_move_string(Position *pos, char *move_str) {
         Move move = move_list.moves[i];
         if (move.from == from_sq && move.to == to_sq) {
             
-            if (move_str[4] != '\0') {
-                char promoted_char = move_str[4];
-            }
+            if (move_str[4] != '\0' && move_str[4] != '\n' && move_str[4] != ' ') {
+                
+                int target_promotion = 0;
+                if (move_str[4] == 'q') target_promotion = QUEEN;
+                else if (move_str[4] == 'r') target_promotion = ROOK;
+                else if (move_str[4] == 'b') target_promotion = BISHOP;
+                else if (move_str[4] == 'n') target_promotion = KNIGHT;
 
-            return move; 
+                if (move.promotion == target_promotion) {
+                    return move;
+                }
+            } 
+            else {
+                if (move.type != PROMOTION) {
+                    return move;
+                }
+            }
         }
     }
     Move invalid_move;
@@ -111,6 +124,36 @@ Move parse_move_string(Position *pos, char *move_str) {
     return invalid_move;
 }
 
+
+Move search_position(Position *pos, int allocated_time_ms) {
+    Move best_move_overall={0};
+    
+    time_is_up = false;
+    
+    search_start_time = clock();
+    search_allocated_time_ms = allocated_time_ms; 
+    
+    for (int current_depth = 1; current_depth <= 64; current_depth++) {
+        
+        Move current_best = get_best_move(pos, current_depth);
+        
+        if (time_is_up) {
+            break; 
+        }
+        
+        best_move_overall = current_best;
+        printf("info depth %d\n", current_depth); 
+        
+        clock_t current_time = clock();
+        double elapsed_ms = (current_time - search_start_time) * 1000 / CLOCKS_PER_SEC;
+        
+        if (elapsed_ms >= allocated_time_ms) {
+            break;
+        }
+    }
+    
+    return best_move_overall;
+}
 int main() {
     char line[2048];
     Position pos;
@@ -156,9 +199,29 @@ int main() {
             }
             
         } else if (strncmp(line, "go", 2) == 0) {
-            int depth = 5; 
-            
-            Move best_move = get_best_move(&pos, depth);
+            int allocated_time_ms = 20000;
+            char *movetime_ptr = strstr(line, "movetime ");
+            if (movetime_ptr != NULL) {
+                allocated_time_ms = atoi(movetime_ptr + 9);
+            } 
+            else {
+                int wtime = 0, btime = 0;
+                char *wtime_ptr = strstr(line, "wtime ");
+                char *btime_ptr = strstr(line, "btime ");
+                
+                if (wtime_ptr) wtime = atoi(wtime_ptr + 6);
+                if (btime_ptr) btime = atoi(btime_ptr + 6);
+
+                if (pos.side_to_move == 0 && wtime > 0) {
+                    allocated_time_ms = wtime / 30;
+                } else if (pos.side_to_move == 1 && btime > 0) {
+                    allocated_time_ms = btime / 30;
+                }
+            }
+
+            if (allocated_time_ms < 50) allocated_time_ms = 50;
+
+            Move best_move = search_position(&pos, allocated_time_ms);
             
             printf("bestmove ");
             print_move(best_move); 

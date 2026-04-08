@@ -3,8 +3,21 @@
 #include "../include/eval.h"
 #include <stdlib.h>
 #include <stdio.h>
+#include <time.h>
+#include <stdbool.h>
 #define INFINITY 100000
 #define MATE_SCORE 30000
+
+bool time_is_up = false;
+clock_t search_start_time = 0;
+double search_allocated_time_ms = 0;
+bool check_if_time_exceeded() {
+    clock_t current_time = clock();
+    double elapsed_seconds = (double)(current_time - search_start_time) / CLOCKS_PER_SEC;
+    int elapsed_ms = (int)(elapsed_seconds * 1000.0);
+    
+    return elapsed_ms >= search_allocated_time_ms;
+}
 
 int get_piece_value_for_sorting(PieceType pt) {
     switch(pt) {
@@ -92,6 +105,20 @@ int quiescence(Position *pos, int alpha, int beta,int ply) {
 }
 
 int alpha_beta(Position *pos, int depth, int alpha, int beta) {
+    static int nodes = 0;
+    nodes++;
+    
+    if ((nodes & 2047) == 0) { 
+        if (check_if_time_exceeded()) {
+            time_is_up = true;
+        }
+    }
+    if (time_is_up) {
+        return 0; 
+    }
+    if (is_repetition(pos) || pos->halfmove_clock >= 100) {
+        return 0;
+    }
     if (depth <= 0) {
         return quiescence(pos, alpha, beta,0);
     }
@@ -140,19 +167,27 @@ Move get_best_move(Position *pos, int depth) {
     generate_moves(pos, &move_list);
 
     int best_score = -INFINITY;
-    Move best_move = move_list.moves[0]; 
+    Move best_move; 
 
     int alpha = -INFINITY;
     int beta = INFINITY;
-
+    int legal_moves=0;
     for (int i = 0; i < move_list.count; i++) {
         Move move = move_list.moves[i];
         
         make_move(pos, &move);
+        if (is_in_check(pos, 1 - pos->side_to_move)) {
+            unmake_move(pos, &move);
+            continue;
+        }
         int score = -alpha_beta(pos, depth - 1, -beta, -alpha);
         unmake_move(pos, &move);
 
-        if (score > best_score) {
+        if (time_is_up) {
+            break;
+        }
+
+        if (legal_moves==1 || score > best_score) {
             best_score = score;
             best_move = move;
         }
