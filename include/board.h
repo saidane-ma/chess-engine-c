@@ -47,7 +47,8 @@ typedef struct {
   int fullmove_number;
   uint64_t history_hashes[1024];
   int history_ply;
-
+  uint64_t hash;
+  int king_sq[2];
 } Position;
 
 void init_position(Position *pos);

@@ -127,10 +127,11 @@ Move parse_move_string(Position *pos, char *move_str) {
 }
 
 
-Move search_position(Position *pos, int allocated_time_ms) {
+/*Move search_position(Position *pos, int allocated_time_ms) {
     Move best_move_overall = {0};
     
     time_is_up = false;
+    nodes =0;
     
     search_start_time = clock();
     search_allocated_time_ms = allocated_time_ms; 
@@ -173,30 +174,41 @@ Move search_position(Position *pos, int allocated_time_ms) {
     
     return best_move_overall;
 }
+*/
+
 int main() {
-    char line[2048];
+    char line[65536];
     Position pos;
+    memset(&pos, 0, sizeof(pos));
     
     setbuf(stdout, NULL);
 
     init_zobrist();
 
     parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
+    init_hash_for_position(&pos);
 
     while (fgets(line, sizeof(line), stdin)) {
         
-        line[strcspn(line, "\n")] = 0;
+        line[strcspn(line, "\r\n")] = 0;
 
         if (strncmp(line, "uci", 3) == 0) {
             printf("id name MyEngine 1.0\n");
             printf("id author YourName\n");
             printf("uciok\n");
+            fflush(stdout);
             
         } else if (strncmp(line, "isready", 7) == 0) {
             printf("readyok\n");
+            fflush(stdout);
             
         } else if (strncmp(line, "ucinewgame", 10) == 0) {
             clear_tt();
+            parse_fen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", &pos);
+            init_hash_for_position(&pos);
+
+        } else if (strncmp(line, "stop", 4) == 0) {
+            time_is_up = true;
             
         } else if (strncmp(line, "position", 8) == 0) {
             if (strstr(line, "startpos")) {
@@ -205,6 +217,7 @@ int main() {
                 char *fen_ptr = strstr(line, "fen ") + 4;
                 parse_fen(fen_ptr, &pos);
             }
+            init_hash_for_position(&pos);
 
             char *moves_ptr = strstr(line, "moves ");
             if (moves_ptr != NULL) {
@@ -218,24 +231,32 @@ int main() {
             }
             
         } else if (strncmp(line, "go", 2) == 0) {
-            int allocated_time_ms = 20000;
+            int allocated_time_ms = 5000;
+
             char *movetime_ptr = strstr(line, "movetime ");
             if (movetime_ptr != NULL) {
                 allocated_time_ms = atoi(movetime_ptr + 9);
-            } 
-            else {
-                int wtime = 0, btime = 0;
-                char *wtime_ptr = strstr(line, "wtime ");
-                char *btime_ptr = strstr(line, "btime ");
-                
-                if (wtime_ptr) wtime = atoi(wtime_ptr + 6);
-                if (btime_ptr) btime = atoi(btime_ptr + 6);
+            } else {
+                int wtime = 0, btime = 0, winc = 0, binc = 0, movestogo = 0;
+                char *p;
 
-                if (pos.side_to_move == 0 && wtime > 0) {
-                    allocated_time_ms = wtime / 30;
-                } else if (pos.side_to_move == 1 && btime > 0) {
-                    allocated_time_ms = btime / 30;
+                if ((p = strstr(line, "wtime ")))     wtime     = atoi(p + 6);
+                if ((p = strstr(line, "btime ")))     btime     = atoi(p + 6);
+                if ((p = strstr(line, "winc ")))      winc      = atoi(p + 5);
+                if ((p = strstr(line, "binc ")))      binc      = atoi(p + 5);
+                if ((p = strstr(line, "movestogo "))) movestogo = atoi(p + 10);
+
+                int my_time = (pos.side_to_move == WHITE) ? wtime : btime;
+                int my_inc  = (pos.side_to_move == WHITE) ? winc  : binc;
+
+                if (my_time > 0) {
+                    int moves_left = (movestogo > 0) ? movestogo : 30;
+                    allocated_time_ms = my_time / moves_left + (my_inc * 3 / 4);
+                    if (allocated_time_ms > my_time / 2)
+                        allocated_time_ms = my_time / 2;
                 }
+
+                if (strstr(line, "infinite")) allocated_time_ms = 1 << 30;
             }
 
             if (allocated_time_ms < 50) allocated_time_ms = 50;
@@ -245,6 +266,7 @@ int main() {
             printf("bestmove ");
             print_move(best_move); 
             printf("\n");
+            fflush(stdout);
             
         } else if (strncmp(line, "quit", 4) == 0) {
             break;
@@ -253,3 +275,72 @@ int main() {
 
     return 0;
 }
+
+
+/*
+int main() {
+    char input[2048];
+    Position pos;
+
+    // Disable output buffering for clean terminal prints
+    setbuf(stdout, NULL);
+
+    // 1. Initialize Engine Systems Once
+    init_zobrist();
+    clear_tt();
+
+    printf("========================================\n");
+    printf("   CHESS ENGINE FEN TESTING TERMINAL\n");
+    printf("========================================\n");
+    printf("Type 'quit' or 'exit' to close.\n\n");
+
+    // 2. The Infinite Loop
+    while (1) {
+        clear_tt();
+        printf("Enter FEN > ");
+        if (fgets(input, sizeof(input), stdin) == NULL) break;
+
+        // Strip the newline character from fgets (\r and \n)
+        input[strcspn(input, "\r\n")] = 0;
+
+        if (strcmp(input, "quit") == 0 || strcmp(input, "exit") == 0) {
+            printf("Exiting tester...\n");
+            break;
+        }
+        
+        // Skip empty lines or accidental enters
+        if (strlen(input) < 5) continue; 
+
+        // 3. Load the FEN and initialize the hash
+        // Using the exact signature from your UCI main: parse_fen(string, &pos)
+        parse_fen(input, &pos); 
+        init_hash_for_position(&pos);
+
+        // 4. Set search time limits
+        // You can change this to 10000 (10s) or 1000 (1s) depending on your testing needs
+        int allocated_time_ms = 22000; 
+        
+        printf("Searching for %d seconds...\n", allocated_time_ms / 1000);
+
+        // 5. Execute the Search and measure the actual time it took
+        clock_t start_clock = clock();
+        
+        // Using your search_position wrapper which handles iterative deepening
+        Move best_move = search_position(&pos, allocated_time_ms);
+        
+        clock_t end_clock = clock();
+
+        // 6. Calculate real CPU time taken
+        double time_taken_ms = ((double)(end_clock - start_clock) / CLOCKS_PER_SEC) * 1000.0;
+
+        // 7. Output Results
+        printf("\n------------- RESULTS -------------\n");
+        printf("Time Taken    : %.2f ms (%.3f seconds)\n", time_taken_ms, time_taken_ms / 1000.0);
+        printf("Best Move     : ");
+        print_move(best_move);
+        printf("\n-----------------------------------\n\n");
+    }
+
+    return 0;
+}
+*/

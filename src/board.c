@@ -271,7 +271,17 @@ int parse_fen(char* fen,Position *pos) {
   }
 
   pos->en_passant_square = to_en_passant(en_passant);
+  pos->king_sq[WHITE] = -1;
+  pos->king_sq[BLACK] = -1;
 
+  for (int i = 0; i < 64; i++) {
+      if (pos->board[i].type == KING) {
+          pos->king_sq[pos->board[i].color] = i;
+      }
+  }
+
+  pos->history_ply=0;
+  
   if (index == 8 &&
       space_count == 5) // Weak checking whether FEN string is valid
     return 0;

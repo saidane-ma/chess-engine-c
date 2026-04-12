@@ -5,7 +5,7 @@
 #include "../include/hash.h"
 #include "../include/board.h"
 
-uint64_t piece_keys[2][6][64]; 
+uint64_t piece_keys[2][8][64]; 
 uint64_t en_passant_keys[8];   
 uint64_t castle_keys[16];      
 uint64_t side_key;           
@@ -21,7 +21,7 @@ uint64_t random_uint64() {
 
 void init_zobrist() {
     for (int c = 0; c < 2; c++) {
-        for (int p = 0; p < 6; p++) {
+        for (int p = 0; p < 8; p++) {
             for (int s = 0; s < 64; s++) {
                 piece_keys[c][p][s] = random_uint64();
             }
@@ -32,29 +32,22 @@ void init_zobrist() {
     side_key = random_uint64();
 }
 
-uint64_t generate_hash(Position *pos) {
-    uint64_t final_hash = 0;
-
-    // 1. Hash all the pieces
+void init_hash_for_position(Position *pos) {
+    uint64_t h = 0;
+ 
     for (int sq = 0; sq < 64; sq++) {
         Piece p = pos->board[sq];
-        if (p.type != EMPTY) { 
-            final_hash ^= piece_keys[p.color][p.type][sq];
-        }
+        if (p.type != EMPTY)
+            h ^= piece_keys[p.color][p.type][sq];
     }
-
-    if (pos->side_to_move == BLACK) {
-        final_hash ^= side_key;
-    }
-
-    // 3. Hash the en passant file (if available)
-    if (pos->en_passant_square != -1) {
-        int ep_file = pos->en_passant_square % 8;
-        final_hash ^= en_passant_keys[ep_file];
-    }
-
-    // 4. Hash castling rights
-    final_hash ^= castle_keys[pos->castling_rights];
-
-    return final_hash;
+ 
+    if (pos->side_to_move == BLACK)
+        h ^= side_key;
+ 
+    if (pos->en_passant_square != -1)
+        h ^= en_passant_keys[pos->en_passant_square % 8];
+ 
+    h ^= castle_keys[pos->castling_rights];
+ 
+    pos->hash = h;
 }

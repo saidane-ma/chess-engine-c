@@ -8,31 +8,47 @@ void make_move(Position *pos, Move *move) {
   if (pos == NULL || move == NULL)
     return;
 
-  pos->history_hashes[pos->history_ply] = generate_hash(pos);
+  pos->history_hashes[pos->history_ply] = pos->hash;
   pos->history_ply++;
     // Storing previous position properties
   move->prev_castling_rights = pos->castling_rights;
   move->prev_en_passant_square = pos->en_passant_square;
   move->prev_halfmove_clock = pos->halfmove_clock;
 
+  if (pos->en_passant_square != -1)
+    pos->hash ^= en_passant_keys[pos->en_passant_square % 8];
+  pos->hash ^= castle_keys[pos->castling_rights];
+
   // Adjusting halfmove clock
   if (!(move->piece.type == PAWN) && (move->captured.type == EMPTY))
     pos->halfmove_clock++;
   else
     pos->halfmove_clock = 0;
+  
+  pos->hash ^= piece_keys[move->piece.color][move->piece.type][move->from];
 
   // Actually making the move
   pos->board[move->from] = EMPTY_PIECE;
-  if (move->type == PROMOTION)
+  if (move->type == PROMOTION){
     pos->board[move->to] = (Piece){move->promotion, move->piece.color};
-  else
+    pos->hash ^= piece_keys[move->piece.color][move->promotion][move->to];}
+  else{
     pos->board[move->to] = move->piece;
+    pos->hash ^= piece_keys[move->piece.color][move->piece.type][move->to];}
 
+  if (move->piece.type == KING) {
+      pos->king_sq[move->piece.color] = move->to;
+  }
+
+  if (move->captured.type != EMPTY)
+    pos->hash ^= piece_keys[move->captured.color][move->captured.type][move->to];
+  
   // En passant
   int coeff = (move->piece.color == WHITE) ? 1 : -1;
   if (move->type == EN_PASSANT) {
     int taken_pawn_index = pos->en_passant_square - coeff * 8;
     pos->board[taken_pawn_index] = EMPTY_PIECE;
+    pos->hash ^= piece_keys[1 - move->piece.color][PAWN][taken_pawn_index];
   }
 
   // Double push
@@ -45,9 +61,13 @@ void make_move(Position *pos, Move *move) {
   // Castling
   Piece CASTLE_ROOK = (move->piece.color == WHITE) ? WHITE_ROOK : BLACK_ROOK;
   if (move->type == CASTLE_KING) {
+    pos->hash ^= piece_keys[move->piece.color][ROOK][move->to + 1];
+    pos->hash ^= piece_keys[move->piece.color][ROOK][move->to - 1];
     pos->board[move->to + 1] = EMPTY_PIECE;
     pos->board[move->to - 1] = CASTLE_ROOK;
   } else if (move->type == CASTLE_QUEEN) {
+    pos->hash ^= piece_keys[move->piece.color][ROOK][move->to - 2];
+    pos->hash ^= piece_keys[move->piece.color][ROOK][move->to + 1];
     pos->board[move->to - 2] = EMPTY_PIECE;
     pos->board[move->to + 1] = CASTLE_ROOK;
   }
@@ -78,9 +98,15 @@ void make_move(Position *pos, Move *move) {
   else if (move->to == 63)
     pos->castling_rights &= ~FLAG_BK;
 
+  if (pos->en_passant_square != -1)
+    pos->hash ^= en_passant_keys[pos->en_passant_square % 8];
+  pos->hash ^= castle_keys[pos->castling_rights];
+
   // Adjusting fullmove number
   if (pos->side_to_move == BLACK)
     pos->fullmove_number++;
+
+  pos->hash ^= side_key;
 
   // Switching side to move
   pos->side_to_move = 1 - pos->side_to_move;
@@ -90,6 +116,7 @@ void unmake_move(Position *pos, Move *move) {
   if (pos == NULL || move == NULL)
     return;
   pos->history_ply--;
+  pos->hash = pos->history_hashes[pos->history_ply];
   // Restoring position properties
   pos->castling_rights = move->prev_castling_rights;
   pos->en_passant_square = move->prev_en_passant_square;
@@ -98,6 +125,10 @@ void unmake_move(Position *pos, Move *move) {
   // Unmaking the move
   pos->board[move->to] = move->captured;
   pos->board[move->from] = move->piece;
+
+  if (move->piece.type == KING) {
+      pos->king_sq[move->piece.color] = move->from;
+  }
 
   // En passant
   int coeff = (move->piece.color == WHITE) ? 1 : -1;
@@ -579,19 +610,7 @@ void generate_moves(Position *pos, MoveList *list) {
 int is_in_check(Position *pos, Color side) {
     if (pos == NULL) return 0;
 
-    // Trouver la case du Roi
-    int king_index = -1;
-    for (int i = 0; i < 64; i++) {
-        if (pos->board[i].type == KING && pos->board[i].color == side) {
-            king_index = i;
-            break;
-        }
-    }
-
-    if (king_index == -1) return 0; // Sécurité
-
-    // Le camp adverse attaque-t-il la case de notre Roi ?
-    return is_square_attacked(pos, king_index, 1 - side);
+    return is_square_attacked(pos, pos->king_sq[side], 1 - side);
 }
 
 static void generate_pawn_captures(Position *pos, MoveList *list, int index) {
