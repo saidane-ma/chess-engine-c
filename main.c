@@ -19,11 +19,9 @@ void clear_board(Position *pos) {
 void init_start_position(Position *pos) {
     clear_board(pos);
 
-    // Placement des Pions
     for (int i = 8; i <= 15; i++) pos->board[i] = (Piece){PAWN, WHITE};
     for (int i = 48; i <= 55; i++) pos->board[i] = (Piece){PAWN, BLACK};
 
-    // Placement des pièces Blanches (Rangée 0)
     pos->board[0] = (Piece){ROOK, WHITE};
     pos->board[1] = (Piece){KNIGHT, WHITE};
     pos->board[2] = (Piece){BISHOP, WHITE};
@@ -33,7 +31,6 @@ void init_start_position(Position *pos) {
     pos->board[6] = (Piece){KNIGHT, WHITE};
     pos->board[7] = (Piece){ROOK, WHITE};
 
-    // Placement des pièces Noires (Rangée 7)
     pos->board[56] = (Piece){ROOK, BLACK};
     pos->board[57] = (Piece){KNIGHT, BLACK};
     pos->board[58] = (Piece){BISHOP, BLACK};
@@ -43,10 +40,8 @@ void init_start_position(Position *pos) {
     pos->board[62] = (Piece){KNIGHT, BLACK};
     pos->board[63] = (Piece){ROOK, BLACK};
 
-    // Initialisation des propriétés de la position
     pos->side_to_move = WHITE;
     
-    // Assurez-vous que ces flags correspondent à vos macros (ex: 1, 2, 4, 8)
     pos->castling_rights = FLAG_WK | FLAG_WQ | FLAG_BK | FLAG_BQ; 
     
     pos->en_passant_square = -1; // -1 signifie aucune case en passant disponible
@@ -68,11 +63,8 @@ void print_move(Move best_move) {
     int to_file = best_move.to % 8;
     int to_rank = best_move.to / 8;
 
-    // Affichage des 4 caractères (ex: e2e4)
     printf("%c%c%c%c", files[from_file], ranks[from_rank], files[to_file], ranks[to_rank]);
 
-    // Affichage de la pièce de promotion si nécessaire (ex: e7e8q)
-    // Adapte les noms des constantes PROMOTION, KNIGHT, etc., selon ton code
     if (best_move.type == PROMOTION) {
         char prom = 'q'; 
         if (best_move.promotion == KNIGHT) prom = 'n';
@@ -127,55 +119,6 @@ Move parse_move_string(Position *pos, char *move_str) {
 }
 
 
-/*Move search_position(Position *pos, int allocated_time_ms) {
-    Move best_move_overall = {0};
-    
-    time_is_up = false;
-    nodes =0;
-    
-    search_start_time = clock();
-    search_allocated_time_ms = allocated_time_ms; 
-    
-    for (int current_depth = 1; current_depth <= 64; current_depth++) {
-
-        int current_score = 0; 
-        
-        Move current_best = get_best_move(pos, current_depth, &current_score);
-
-        if (time_is_up) {
-            break; 
-        }
-
-        best_move_overall = current_best;
-
-        if (current_score > 30000) {
-            int moves_to_mate = (100000 - current_score + 1) / 2;
-            if (moves_to_mate < 1) moves_to_mate = 1; 
-            
-            printf("info depth %d score mate %d\n", current_depth, moves_to_mate);
-        } 
-        else if (current_score < -30000) {
-            int moves_to_mate = (-100000 - current_score) / 2;
-            if (moves_to_mate > -1) moves_to_mate = -1;
-            
-            printf("info depth %d score mate %d\n", current_depth, moves_to_mate);
-        }
-        else {
-            printf("info depth %d score cp %d\n", current_depth, current_score);
-        }
-        
-        clock_t current_time = clock();
-        double elapsed_ms = (current_time - search_start_time) * 1000.0 / CLOCKS_PER_SEC;
-        
-        if (elapsed_ms >= allocated_time_ms) {
-            break;
-        }
-    }
-    
-    return best_move_overall;
-}
-*/
-/*
 int main() {
     char line[65536];    
     Position pos;
@@ -274,8 +217,8 @@ int main() {
     return 0;
 }
 
-*/
 
+/*
 int main() {
     char input[65536];    
     Position pos;
@@ -343,3 +286,4 @@ int main() {
 
     return 0;
 }
+*/

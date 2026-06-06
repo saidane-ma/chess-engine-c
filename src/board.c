@@ -114,7 +114,7 @@ void print_board(Position *pos) {
   }
 }
 
-int to_en_passant(char *en_passant) { // Helper function for parsing FEN
+int to_en_passant(char *en_passant) { 
   if (en_passant == NULL || *en_passant == '-')
     return -1;
 
@@ -153,14 +153,14 @@ int to_en_passant(char *en_passant) { // Helper function for parsing FEN
 
 int parse_fen(char* fen,Position *pos) {
 
-  pos->castling_rights = 0; // Resetting the board
+  pos->castling_rights = 0;  
 
-  char *current = fen; // Actual parsing
+  char *current = fen; 
   int space_count = 0;
   int index = 56;
   char en_passant[2] = {'-', '-'};
   int en_passant_index = 0;
-  int hmc = 0; // Checks whether halfmove_clock has been assigned or not
+  int hmc = 0; 
   int fmc = 0;
 
   while (*current != '\0') {
@@ -170,15 +170,15 @@ int parse_fen(char* fen,Position *pos) {
     else {
       switch (space_count) {
 
-      case 0:                                     // Piece placement
-        if ('1' <= *current && *current <= '8') { // Empty pieces
+      case 0:                                     
+        if ('1' <= *current && *current <= '8') { 
           for (int i = 0; i < *current - '0'; i++) {
             set_piece(pos, index, EMPTY_PIECE);
             index++;
           }
         } else if (*current == '/')
           index -= 16;
-        else { // Non empty-pieces
+        else {
           switch (*current) {
           case 'P':
             set_piece(pos, index, WHITE_PAWN);
@@ -283,7 +283,7 @@ int parse_fen(char* fen,Position *pos) {
   pos->history_ply=0;
   
   if (index == 8 &&
-      space_count == 5) // Weak checking whether FEN string is valid
+      space_count == 5)
     return 0;
   return -1;
 }

@@ -858,7 +858,6 @@ void perft_divide(Position *pos, int depth) {
   list.count = 0;
   generate_moves(pos, &list);
   
-  // On utilise unsigned long long pour éviter les dépassements (overflow)
   unsigned long long total_nodes = 0; 
   int legal_moves = 0;
 
@@ -877,10 +876,7 @@ void perft_divide(Position *pos, int depth) {
       unsigned long long nodes = perft(pos, depth - 1);
       total_nodes += nodes;
       
-      // --- AFFICHAGE ---
-      // Idéalement, remplace la ligne en dessous par une fonction qui affiche
-      // ton coup au format algébrique (ex: "e2e4").
-      // print_move(move); 
+       
       printf("Coup index %d : %llu\n", i, nodes); 
     }
     

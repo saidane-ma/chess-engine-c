@@ -153,8 +153,6 @@ int evaluate(Position *pos) {
         Piece p = pos->board[i];
         if (p.type == EMPTY) continue;
 
-        // Flip index if black (assuming board 0=A8, 63=H1 or similar top-to-bottom array)
-        // If your board is 0=A1 to 63=H8, keeping (i ^ 56) is mathematically perfect for flipping ranks.
         int pst_index = (p.color == WHITE) ? (i ^56) : i;
         
         int mg_pst = 0;
@@ -188,7 +186,6 @@ int evaluate(Position *pos) {
             default: break;
         }
 
-        // Add base piece value + square bonus
         int piece_mg = mg_value[p.type] + mg_pst;
         int piece_eg = eg_value[p.type] + eg_pst;
 
@@ -200,16 +197,12 @@ int evaluate(Position *pos) {
             eg_score -= piece_eg;
         }
 
-        // Keep track of the current game phase
         game_phase += phase_inc[p.type];
     }
 
-    // --- Tapered Calculation ---
-    // Cap game phase at 24 (just in case of early multi-promotions)
     if (game_phase > 24) game_phase = 24;
     int eg_phase = 24 - game_phase;
 
-    // Interpolate smoothly between MG and EG score
     int score = (mg_score * game_phase + eg_score * eg_phase) / 24;
 
     return (pos->side_to_move == WHITE) ? score : -score;
