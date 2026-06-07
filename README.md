@@ -1,180 +1,127 @@
-<div align="center">
+# Chess Engine
 
-# ♟ Moteur d'Échecs en C
-
-**Un moteur d'échecs complet, compatible UCI, développé from scratch en C.** Conçu comme plateforme d'expérimentation pour les algorithmes de recherche et d'élagage.
-
-![Language](https://img.shields.io/badge/Langage-C11-blue?style=flat-square&logo=c)
-![Protocol](https://img.shields.io/badge/Protocole-UCI-green?style=flat-square)
-![Depth](https://img.shields.io/badge/Profondeur-12--15%20en%2020s-orange?style=flat-square)
-![License](https://img.shields.io/badge/Licence-MIT-lightgrey?style=flat-square)
-
-</div>
+A "UCI-compatible chess engine written in C from scratch — and a playground for testing optimizations and measuring their real impact on performance.
 
 ---
 
-## À propos
+## Highlight Result — Draw vs. the Hikaru Nakamura Bot (Chess.com)
 
-Ce projet est un moteur d'échecs entièrement écrit en C, sans bibliothèque externe, capable de jouer des parties complètes contre un humain ou un autre moteur via le protocole **UCI** (Universal Chess Interface). Il a été développé de façon itérative, chaque étape ajoutant une technique d'optimisation mesurable, dans un objectif double :
+<table>
+  <tr>
+    <td><img src="assets/hikaru/accuracy_breakdown.jpg" width="400"/></td>
+    <td><img src="assets/hikaru/brilliant_move.png" width="400"/></td>
+    <td><img src="assets/hikaru/draw.png" width="400"/></td>
+  </tr>
+</table>
 
-* **Assistant de jeu** : jouer des coups légaux, gérer le temps, s'interfacer avec des logiciels comme CuteChess ou Arena.
-* **Banc d'essai algorithmique** : comparer l'impact réel de chaque technique (NMP, LMR, aspiration windows, PVS, etc.) sur la profondeur de recherche.
+Time control: 15 min / 40 moves + 15 min added after move 40
 
----
+Setup note:  
+The match was played through a manual relay setup: the engine ran locally through Cute Chess, while a human operator transferred moves between the engine and the Chess.com bot in real time.
 
-## Fonctionnalités
+Who is Hikaru Nakamura?  
+Elo rating measures chess strength on a logarithmic scale — hitting 1600 already puts you in the top 10% of all players, and 2200 in the top 1%. Hikaru Nakamura sits at around 2800, making him the current world #2 behind Magnus Carlsen.
 
-### Moteur de jeu
-* Génération complète de tous les coups légaux (pions, cavaliers, fous, tours, dames, roi)
-* Gestion du roque (petit et grand), prise en passant, promotion
-* Parsing FEN complet
-* Détection de mat, pat, répétition de position (règle des 50 coups)
+Why this result matters:  
+The engine held a draw with an accuracy difference of less than 0.5% (88.2% vs. 88.7%).  
+- No blunders  
+- No missed wins  
+- 3 brilliant moves according to Chess.com analysis, versus 0 for the bot  
 
-### Algorithme de recherche
-| Technique | Description |
-|---|---|
-| **Alpha-Bêta** | Élagage de base, remplace le minimax naïf |
-| **Approfondissement itératif** | Recherche incrémentale de profondeur 1 à N |
-| **Table de transposition** | 1M d'entrées, hachage Zobrist incrémental |
-| **Quiescence** | Continue les captures jusqu'à une position calme |
-| **NMP** (Null Move Pruning) | Réduction adaptative `R = 3 + d/6 + bonus` |
-| **LMR** (Late Move Reductions) | Table log : `ln(d) × ln(m) / 2.3` |
-| **PVS** (Principal Variation Search) | Fenêtre nulle pour les coups non-PV |
-| **Fenêtres d'aspiration** | ±50 cp autour du score précédent, actives dès la profondeur 5 |
-| **Coups tueurs** | 2 coups calmes par ply causant des coupures bêta |
-| **Heuristique historique** | Score `depth²` pour les coups calmes efficaces |
-| **Futilité** | Élagage des coups calmes à faible profondeur (≤3) |
-| **Futilité inverse (RFP)** | Fail-high statique si `eval − 100d ≥ β` |
-| **Extension en échec** | `depth++` si le camp au trait est en échec |
-| **Delta pruning** | Élagage dans la quiescence des captures inutiles |
-
-### Évaluation
-* **PeSTO Tapered Eval** : interpolation entre le milieu de partie (*middlegame*) et la finale (*endgame*)
-* Tables positionnelles de 64 cases pour chaque type de pièce
-* Phase de jeu calculée depuis le matériel résiduel
-
-### Compatibilité UCI
-* Commandes de base : `uci`, `isready`, `ucinewgame`, `position`, `go`, `stop`, `quit`
-* Gestion de `movetime`, `wtime`/`btime`, `winc`/`binc`, `movestogo`, `infinite`
-* Sondage non-bloquant de `stop` tous les 2048 nœuds (compatible CuteChess)
+By the endgame, the search depth was reaching 35 plies. At that point, the engine was no longer just evaluating positions heuristically. In many lines, it was effectively calculating the game to resolution.
 
 ---
 
-## Structure du projet
+## Project Structure
 
 ```text
 chess-engine/
 ├── include/
-│   ├── board.h       # Types : Piece, Position, enums
-│   ├── movegen.h     # Move, MoveList, prototypes
-│   ├── eval.h        # Prototype evaluate()
-│   ├── hash.h        # Clés Zobrist, prototypes
-│   └── search.h      # Prototypes de recherche
+│   ├── board.h
+│   ├── movegen.h
+│   ├── eval.h
+│   ├── hash.h
+│   └── search.h
 ├── src/
-│   ├── board.c       # Init, parsing FEN, affichage
-│   ├── movegen.c     # Génération des coups, make/unmake
-│   ├── eval.c        # Évaluation PeSTO tapered
-│   ├── hash.c        # Hachage Zobrist incrémental
-│   └── search.c      # Alpha-bêta + toutes les optimisations
-└── main.c            # Boucle UCI
+│   ├── board.c       # Board representation and FEN parsing
+│   ├── movegen.c     # Move generation and move making/unmaking
+│   ├── eval.c        # Tapered PeSTO evaluation
+│   ├── hash.c        # Zobrist hashing
+│   └── search.c      # Minimax, alpha-beta pruning, and search optimizations
+└── main.c            # UCI loop
 ```
 
-Compilation Linux / macOS
-```text
-gcc -O2 -Iinclude main.c src/board.c src/movegen.c \
-    src/eval.c src/hash.c src/search.c -o engine -lm
-```
-# Avec débogage (AddressSanitizer)
-```text
-gcc -O0 -g -fsanitize=address,undefined -Iinclude \
-    main.c src/board.c src/movegen.c src/eval.c \
-    src/hash.c src/search.c -o engine_debug -lm
-```
 ---
-  
-Prérequis : GCC ≥ 7 ou Clang ≥ 6, libc standard. 
-Aucune dépendance externe.
-Utilisation avec un logiciel UCI (recommandé)
-Connectez l'exécutable à CuteChess, Arena, Banksia ou toute autre interface UCI.
-En ligne de commande (protocole UCI)
-```text
-$ ./engine
-uci
-id name MyEngine 1.0
-id author YourName
-uciok
-isready
-readyok
-position startpos moves e2e4 e7e5
-go movetime 5000
-info depth 1 score cp 25
-info depth 2 score cp 15
-...
-info depth 12 score cp 18
-bestmove g1f3
+
+## Compilation — Windows (MinGW) · Linux · macOS
+
+```bash
+gcc -O2 src/*.c main.c -o chess-engine.exe -lm
 ```
----
-Commandes UCI supportées
-| Commande | Exemple | Description |
-|---|---|---|
-| `uci` | `uci` | Identification du moteur |
-| `isready` | `isready` | Vérification de la disponibilité |
-| `ucinewgame` | `ucinewgame` | Réinitialisation entre les parties |
-| `position` | `position startpos moves e2e4` | Charger une position |
-| `go` | `go wtime 60000 btime 60000` | Lancer la recherche |
-| `stop` | `stop` | Arrêter et retourner le meilleur coup |
-| `quit` | `quit` | Quitter le processus |
----
-Performances
-Profondeur atteinte depuis la position initiale selon le temps alloué :
-| Temps | Profondeur typique |
+
+## How It Works
+
+**Board representation** — The game state is a `Position` struct holding a 64-element `Piece` array (mailbox 8×8), along with side to move, castling rights, en passant square, half-move clock, and the positions of both kings. The king squares are cached directly to avoid scanning the board on every check detection.
+
+**Move representation** — Each `Move` stores not just the origin and destination squares, but everything needed to fully undo it — the captured piece, previous castling rights, previous en passant square, and half-move clock. This makes `unmake_move` a simple restore operation with no separate undo stack.
+
+**Evaluation** — Each position is scored by summing, for every piece, a base material value plus a positional bonus depending on which square it occupies. These bonuses are defined separately for middlegame and endgame, then blended together based on how much material is still on the board — so the engine naturally shifts strategy as pieces come off. The score is always returned from white's perspective.
+
+**Search** — The engine searches the game tree depth-first using minimax: white always picks the move that maximizes the score, black always picks the move that minimizes it. Alpha-beta pruning runs on top — it tracks the best score white is guaranteed (α) and the best score black is guaranteed (β), and prunes any branch where α ≥ β, since a rational opponent would never allow that line.
+
+[![Demo](assets/minimax-alpha-beta-thumbnail.jpg)](https://github.com/Sxwsh1/chess-engine/releases/download/v1.0/minimax-alpha-beta.mp4)
+
+## Optimizations
+
+These optimizations are layered on top of the core alpha-beta search:
+
+| Technique | Description |
 |---|---|
-| 1 s | 10–11 |
-| 5 s | 12–13 |
-| 10 s | 13–14 |
-| 20 s | 14–15 |
-Mesuré sur un CPU moderne (x86-64), position de milieu de partie complexe.
+| **Transposition Table** | Hash table storing previously evaluated positions (score, depth, best move). Prevents re-evaluating transpositions and improves move ordering across iterations. |
+| **Iterative Deepening** | Repeatedly searches increasing depths (1, 2, 3, …). Each iteration improves move ordering via the transposition table, and ensures a usable best move if time runs out. |
+| **Quiescence Search** | Extends leaf-node search in tactical positions by continuing until the position becomes "quiet", reducing the horizon effect. |
+| **Move Ordering** | Improves alpha-beta efficiency by searching stronger moves first: **(1)** transposition table move from previous iteration **(2)** captures ordered by MVV-LVA (Most Valuable Victim – Least Valuable Attacker) **(3)** promotions **(4)** killer moves (quiet moves that previously caused a beta cutoff at the same depth) **(5)** remaining quiet moves ordered by history heuristic scores |
+| **Late Move Reductions (LMR)** | Reduces search depth for late-order moves. If a reduced search unexpectedly improves alpha, the move is re-searched at full depth for verification. |
 
----
-Progression par version
-| Version | Profondeur / 20 s | Ajouts |
-|---|---|---|
-| Initiale | 3–4 | Alpha-bêta, évaluation simple |
-| + TT Zobrist | 6–9 | Hash incrémental, ordonnancement |
-| + NMP + killers + LMR | 9–12 | Élagage agressif |
-| + History + aspiration + PVS | 12–15 | Tous les élagages avancés |
----
+Additional techniques include Null Move Pruning (NMP) and Principal Variation Search (PVS), implemented in `search.c`.
 
-## Points techniques notables
+## Performance
 
-Hachage Zobrist incrémental :
-Le hash Zobrist est mis à jour en $O(1)$ dans make_move() et restauré depuis l'historique dans unmake_move(), sans recalcul depuis le plateau (gain de vitesse x3 à 5).
+### Depth reached in 20 seconds
 
-Encodage des scores de mat :
-Les scores de mat sont encodés ±(MATE_SCORE - ply) — la distance depuis la racine, indépendante de la profondeur de recherche. Conversion correcte en score mate N pour l'affichage UCI et ajustement du ply lors du stockage/lecture en TT.
+| Version | Depth | Improvement |
+| :--- | :--- | :--- |
+| Naive minimax | 3–4 | – |
+| + Alpha-beta + Zobrist hashing + TT | 6–9 | x2 |
+| + Move ordering + NMP + LMR | 9–12 | +3 |
+| + History heuristic + aspiration windows + PVS | 12–15 | +3 |
 
----
+### Depth vs allocated time
 
-Attention à l'énumération PieceType
-```text
-typedef enum { EMPTY=0, INVALID=1, PAWN=2, KNIGHT=3,
-               BISHOP=4, ROOK=5, QUEEN=6, KING=7 } PieceType;
-```
-Toutes les tables indexées par PieceType (valeurs PeSTO, clés Zobrist) sont de taille 8, avec des zéros aux indices 0 et 1.
-Pistes d'amélioration
-```text
-[ ] Bitboards : remplacer la mailbox 8×8 par des entiers 64 bits pour exploiter les instructions SIMD
+| Time | Depth |
+| :--- | :--- |
+| 1s | 10–11 |
+| 5s | 10–13 |
+| 10s | 10–14 |
+| 20s | 12–15 |
 
-[ ] Évaluation enrichie : pions passés, mobilité, sécurité du roi, colonnes ouvertes
+## UCI Protocol
 
-[ ] NNUE : réseau de neurones efficacement mis à jour pour l'évaluation
+The engine communicates using the Universal Chess Interface (UCI) protocol, allowing it to integrate with standard chess GUIs such as Cute Chess and Arena.
 
-[ ] Recherche en quiescence avec échecs : ajouter les coups donnant échec en quiescence
+## Takeaways
 
-[ ] Gestion du temps adaptative : ajuster selon la complexité de la position et la stabilité du score
-```
----
+The most important aspect of the project is how much of the engine’s strength comes from heuristics and practical filtering rather than raw algorithmic complexity. Pruning decisions and move ordering often have a larger impact on performance than adding more advanced search logic.
 
-Licence
-MIT — voir LICENSE pour les détails.
+However, a part that can go overlooked is how getting the foundation right early on — game rules and state representation, and the design choices that come with them — shapes how cleanly the rest of the engine is written.
 
+## Room for Improvement
+
+- **Bitboards** — introducing a bitboard-based representation for more efficient move generation and overall board handling  
+- **Position evaluation** — refining how positions are evaluated during search (pawn structure, king safety, etc.)
+- **Time management** — improving how the engine allocates thinking time across moves and search depth
+
+## Contributors
+
+- [@Sxwsh1](https://github.com/Sxwsh1)
+- [@saidane-ma](https://github.com/saidane-ma)
